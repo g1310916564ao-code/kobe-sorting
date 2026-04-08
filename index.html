@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>神户垃圾分类助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap');
+        body { 
+            font-family: 'Noto Sans SC', 'Noto Sans JP', sans-serif; 
+            background-color: #7494C0; 
+            margin: 0; 
+            -webkit-tap-highlight-color: transparent;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .msg-anim { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 20px); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const Icons = {
+            Pin: () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>,
+            Send: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>,
+            Book: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>,
+            Bulb: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#eab308" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 11V9a4 4 0 1 1 8 0v2"></path><path d="M12 11v8"></path><path d="M9 19h6"></path><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="M2 12h2"></path><path d="M20 12h2"></path></svg>,
+            
+            Plastic: () => <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0ea5e9" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M15.2 22H8.8a.8.8 0 0 1-.8-.8V9a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v12.2a.8.8 0 0 1-.8.8z"/><path d="M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><line x1="11" y1="2" x2="13" y2="2"/><path d="M12 12v6"/><path d="M9.5 14.5 12 12l2.5 2.5"/></svg>,
+            Foam: () => <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="10" rx="3" ry="3"/><path d="M5 11h14"/><path d="M8 14v1"/><path d="M16 14v1"/></svg>,
+            Paper: () => <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>,
+            
+            Clean: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>,
+            Dirty: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M8 12c1-2 3-3 4-1s2 3 4 1"/></svg>
+        };
+
+        const DISTRICTS = {
+            "Higashinada": { zh: "东滩区", jp: "東灘区", plastic: "周三", burn: "周二、五" },
+            "Nada": { zh: "滩区", jp: "灘区", plastic: "周三", burn: "周一、四" },
+            "Chuo": { zh: "中央区", jp: "中央区", plastic: "周四", burn: "周二、五" },
+            "Hyogo": { zh: "兵库区", jp: "兵庫区", plastic: "周四", burn: "周二、五" },
+            "Kita": { zh: "北区", jp: "北区", plastic: "周五", burn: "周一、四" },
+            "Nagata": { zh: "长田区", jp: "長田区", plastic: "周五", burn: "周二、五" },
+            "Suma": { zh: "须磨区", jp: "須磨区", plastic: "周一", burn: "周三、六" },
+            "Tarumi": { zh: "垂水区", jp: "垂水区", plastic: "周一", burn: "周二、五" },
+            "Nishi": { zh: "西区", jp: "西区", plastic: "周二", burn: "周三、六" }
+        };
+
+        // --- 核心：加入了丰富的教育引导文字 ---
+        const LOGIC = {
+            plastic: {
+                label_zh: "塑料包装 / 容器", 
+                edu_tip: "请寻找包装上的【プラ】标志。通常是零食袋、洗洁精空瓶、保鲜膜等捏起来会响的软质塑料。",
+                icon: Icons.Plastic,
+                opts: [
+                    { id: 'clean', title: "已洗净（可回收）", edu_desc: "用水冲洗后，肉眼看不到食物残渣，且没有强烈异味。", res_zh: "容器包装塑料", res_jp: "容器包装プラ", day_type: "plastic", page: "12", icon: Icons.Clean },
+                    { id: 'dirty', title: "洗不净（不可回收）", edu_desc: "沾有洗不掉的黏浊油渍（如蛋黄酱瓶、咖喱袋），强行回收会污染其他废品。", res_zh: "可燃垃圾", res_jp: "燃えるごみ", day_type: "burn", page: "08", icon: Icons.Dirty }
+                ]
+            },
+            foam: {
+                label_zh: "发泡白托盘", 
+                edu_tip: "通常用于装生鲜肉类、鱼类的白色托盘。用手捏有弹性，折断时会发出清脆声音。",
+                icon: Icons.Foam,
+                opts: [
+                    { id: 'clean', title: "洗净且纯白", edu_desc: "已用洗洁精洗去血水和油污，恢复成干净的白色状态。", res_zh: "容器包装塑料", res_jp: "容器包装プラ", day_type: "plastic", page: "13", icon: Icons.Clean },
+                    { id: 'dirty', title: "有色素或油污", edu_desc: "本身带有颜色/图案，或已经渗入了洗不掉的血水、红油。", res_zh: "可燃垃圾", res_jp: "燃えるごみ", day_type: "burn", page: "08", icon: Icons.Dirty }
+                ]
+            },
+            paper: {
+                label_zh: "瓦楞纸板 / 纸类", 
+                edu_tip: "包括快递纸箱、点心盒、旧报纸等。请寻找【紙】标志。",
+                icon: Icons.Paper,
+                opts: [
+                    { id: 'clean', title: "纯纸质且干爽", edu_desc: "普通的干净纸箱，内部没有防水涂层，也没有沾染油污。（请务必用绳子十字捆扎后丢弃）", res_zh: "资源废纸 (捆扎)", res_jp: "資源・古紙", day_type: "fixed", day_val: "请查询所在街区", page: "22", icon: Icons.Clean },
+                    { id: 'dirty', title: "沾有油污/防水涂层", edu_desc: "装过披萨的油腻纸盒、表面有一层防水膜的纸杯/冰淇淋盒，这些不能作为纸类回收。", res_zh: "可燃垃圾", res_jp: "燃えるごみ", day_type: "burn", page: "08", icon: Icons.Dirty }
+                ]
+            }
+        };
+
+        const App = () => {
+            const [dist, setDist] = useState(null);
+            const [msgs, setMsgs] = useState([]);
+            const [input, setInput] = useState('');
+            const [canType, setCanType] = useState(false);
+            
+            const scrollRef = useRef(null);
+            const clickedIdsRef = useRef(new Set());
+
+            useEffect(() => {
+                setMsgs([{ id: 1, bot: true, zh: "您好！为了准确提供回收日期，请先选择您所在的行政区。", jp: "居住区を選択してください。", type: 'districts' }]);
+            }, []);
+
+            useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, [msgs]);
+
+            const push = (m) => {
+                const newId = Date.now() + Math.random();
+                setMsgs(v => [...v, { id: newId, ...m }]);
+            };
+
+            const isAlreadyClicked = (id) => {
+                if (clickedIdsRef.current.has(id)) return true;
+                clickedIdsRef.current.add(id);
+                setMsgs(prev => prev.map(m => m.id === id ? { ...m, answered: true } : m));
+                return false;
+            };
+
+            const handleDistrictSelect = (key, msgId) => {
+                if (isAlreadyClicked(msgId)) return;
+                const d = DISTRICTS[key];
+                setDist(d);
+                push({ bot: false, text: d.zh });
+                setTimeout(() => {
+                    push({ bot: true, zh: "请输入想扔的物品名称（例：便当盒、快递箱）。", jp: "捨てたい物の名前を入力してください。" });
+                    setCanType(true);
+                }, 400);
+            };
+
+            const handleSend = () => {
+                if (!input.trim() || !canType) return;
+                const val = input.trim(); 
+                setInput(''); 
+                setCanType(false);
+                push({ bot: false, text: val });
+                setTimeout(() => {
+                    push({ bot: true, zh: `正确判断材质很重要。请根据下方的提示，确认 “${val}” 属于哪一种？`, type: 'mats' });
+                }, 400);
+            };
+
+            const handleMatSelect = (matKey, msgId) => {
+                if (isAlreadyClicked(msgId)) return;
+                push({ bot: false, text: LOGIC[matKey].label_zh });
+                setTimeout(() => {
+                    push({ bot: true, zh: "最后一步！物品的“干净程度”决定了它是资源还是垃圾。请判断它目前的状态：", type: 'cond', mat: matKey });
+                }, 400);
+            };
+
+            const handleCondSelect = (matKey, opt, msgId) => {
+                if (isAlreadyClicked(msgId)) return;
+                push({ bot: false, text: opt.title });
+                setTimeout(() => {
+                    const day = opt.day_type === 'plastic' ? dist.plastic : (opt.day_type === 'burn' ? dist.burn : opt.day_val || dist.burn);
+                    push({ bot: true, type: 'result', res_zh: opt.res_zh, res_jp: opt.res_jp, day, page: opt.page });
+                    setTimeout(() => {
+                        push({ bot: true, zh: "学会了吗？还需要查询其他物品，请直接在下方输入名称。", jp: "他に捨てたい物があれば、名前を入力してください。" });
+                        setCanType(true);
+                    }, 800);
+                }, 400);
+            };
+
+            return (
+                <div className="flex flex-col h-screen max-w-[500px] mx-auto bg-[#7494C0] relative overflow-hidden shadow-2xl border-x border-slate-900/10">
+                    <div className="bg-[#06C755] pt-safe pb-4 px-6 text-white shrink-0 z-20 shadow flex justify-between items-end h-[88px]">
+                        <div className="pb-1">
+                            <h1 className="text-[16px] font-bold leading-tight tracking-tight">KOBE ごみ出し DSS</h1>
+                        </div>
+                        {dist && <div className="bg-white/10 px-3 py-1 mb-1 rounded-full text-[11px] flex items-center gap-1 border border-white/20 backdrop-blur-sm"><Icons.Pin /> {dist.zh}</div>}
+                    </div>
+
+                    <div ref={scrollRef} className="flex-1 p-4 overflow-y-auto space-y-4 no-scrollbar pb-6 scroll-smooth">
+                        {msgs.map(m => (
+                            <div key={m.id} className={`flex ${m.bot ? 'justify-start' : 'justify-end'} msg-anim`}>
+                                {m.bot && (
+                                    <div className="w-8 h-8 rounded-full bg-white mr-2 shrink-0 shadow-sm border border-slate-200 mt-auto mb-1 flex items-center justify-center overflow-hidden">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#06C755" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2z"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                                    </div>
+                                )}
+                                
+                                <div className="max-w-[85%] space-y-2">
+                                    {m.zh && !m.res_zh && (
+                                        <div className={`bg-white p-3 rounded-[20px] rounded-bl-sm shadow-sm text-slate-800 leading-relaxed ${m.type ? 'rounded-b-none shadow-none' : ''}`}>
+                                            {m.zh && <p className="text-[14px] font-bold">{m.zh}</p>}
+                                            {m.jp && <p className="text-[11px] text-slate-400 mt-1">{m.jp}</p>}
+                                        </div>
+                                    )}
+
+                                    {m.text && <div className="bg-[#85E249] px-4 py-2.5 rounded-[20px] rounded-br-sm shadow-sm text-[14px] font-bold text-slate-800">{m.text}</div>}
+                                    
+                                    {/* 区域选择面板（保持紧凑的九宫格） */}
+                                    {m.type === 'districts' && (
+                                        <div className={`grid grid-cols-3 gap-px bg-slate-200 w-[270px] border border-slate-200 transition-all duration-300 ${m.zh ? 'rounded-b-[20px] rounded-tr-[20px] -mt-2 overflow-hidden' : 'rounded-[20px] overflow-hidden'} ${m.answered ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
+                                            {Object.keys(DISTRICTS).map(k => (
+                                                <button key={k} onClick={() => handleDistrictSelect(k, m.id)} className="p-2.5 text-center bg-white hover:bg-slate-50 active:bg-slate-100 transition-colors">
+                                                    <p className="text-[13px] font-bold text-slate-800">{DISTRICTS[k].zh}</p>
+                                                    <p className="text-[10px] text-slate-400 mt-0.5">{DISTRICTS[k].jp}</p>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    
+                                    {/* 【改版重点】材质选择：采用带教育引导文案的垂直列表 */}
+                                    {m.type === 'mats' && (
+                                        <div className={`w-[280px] bg-slate-200 gap-px flex flex-col border border-slate-200 transition-all duration-300 ${m.zh ? 'rounded-b-[20px] rounded-tr-[20px] -mt-2 overflow-hidden' : 'rounded-[20px] overflow-hidden'} ${m.answered ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
+                                            {Object.keys(LOGIC).map(k => {
+                                                const Icon = LOGIC[k].icon;
+                                                return (
+                                                    <button key={k} onClick={() => handleMatSelect(k, m.id)} className="bg-white p-3 flex items-start gap-3 hover:bg-slate-50 active:bg-slate-100 text-left transition-colors">
+                                                        <div className="w-12 h-12 bg-slate-50 rounded shrink-0 flex items-center justify-center border border-slate-100 mt-0.5">
+                                                            <Icon />
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <span className="text-[14px] font-bold text-slate-800 flex items-center gap-1.5">
+                                                                {LOGIC[k].label_zh}
+                                                            </span>
+                                                            <p className="text-[12px] text-slate-500 mt-1 leading-snug">
+                                                                <span className="text-amber-500 font-bold">💡判断技巧：</span>{LOGIC[k].edu_tip}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                    
+                                    {/* 【改版重点】状态选择：采用详细解释为何要洗净的教育文案 */}
+                                    {m.type === 'cond' && (
+                                        <div className={`w-[280px] bg-slate-200 gap-px flex flex-col border border-slate-200 transition-all duration-300 ${m.zh ? 'rounded-b-[20px] rounded-tr-[20px] -mt-2 overflow-hidden' : 'rounded-[20px] overflow-hidden'} ${m.answered ? 'opacity-50 grayscale pointer-events-none' : ''}`}>
+                                            {LOGIC[m.mat].opts.map(opt => {
+                                                const OptIcon = opt.icon;
+                                                return (
+                                                    <button key={opt.id} onClick={() => handleCondSelect(m.mat, opt, m.id)} className="bg-white p-3 flex items-start gap-3 hover:bg-slate-50 active:bg-slate-100 text-left">
+                                                        <div className={`w-10 h-10 rounded shrink-0 border flex items-center justify-center mt-0.5 ${opt.id==='clean' ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                                                            <OptIcon />
+                                                        </div>
+                                                        <div>
+                                                            <p className={`text-[14px] font-bold ${opt.id==='clean' ? 'text-green-700' : 'text-red-600'}`}>{opt.title}</p>
+                                                            <p className="text-[12px] text-slate-500 mt-1 leading-snug">
+                                                                {opt.edu_desc}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                    
+                                    {/* 结果展示卡片保持不变 */}
+                                    {m.type === 'result' && (
+                                        <div className="bg-white rounded-[20px] overflow-hidden shadow-md border border-slate-100 w-[270px]">
+                                            <div className="bg-[#06C755] p-3 text-white text-center">
+                                                <p className="text-[12px] opacity-90 mb-1">系统判定：请按此分类丢弃</p>
+                                                <h3 className="text-[18px] font-bold">{m.res_zh}</h3>
+                                            </div>
+                                            <div className="p-4 bg-white text-center">
+                                                <p className="text-[12px] text-slate-500 mb-2">{m.res_jp}</p>
+                                                <div className="inline-block bg-red-50 text-red-600 font-bold px-3 py-1.5 rounded-full text-[14px] mb-3 border border-red-100">
+                                                    本区回收日：{m.day}
+                                                </div>
+                                                
+                                                <a href="https://www.city.kobe.lg.jp/a04164/kurashi/recycle/gomi/dashikata/book.html" target="_blank" className="bg-slate-50 rounded-xl p-3 flex justify-between items-center hover:bg-slate-100 active:bg-slate-200 border border-slate-200 transition-colors">
+                                                    <span className="text-[12px] font-bold text-slate-700 flex items-center gap-1.5"><Icons.Book /> 神户分类手册 第 {m.page} 页</span>
+                                                    <span className="text-slate-400 text-sm">›</span>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="bg-[#F5F5F5] p-3 safe-bottom flex items-center gap-2 shrink-0 border-t border-slate-200 z-10">
+                        <div className={`flex-1 bg-white rounded-full px-4 py-2.5 flex items-center border border-slate-200 transition-all ${!canType && 'opacity-50 pointer-events-none bg-slate-100'}`}>
+                            <input 
+                                type="text" 
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                                placeholder={canType ? "输入想扔的物品名称..." : "请先阅读提示并点击选项..."} 
+                                disabled={!canType}
+                                className="w-full bg-transparent outline-none text-[15px] font-medium text-slate-800 placeholder:text-slate-400"
+                            />
+                        </div>
+                        <button onClick={handleSend} disabled={!canType} className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${canType && input.trim() ? 'bg-[#06C755] text-white shadow-md active:scale-95' : 'bg-slate-300 text-white pointer-events-none'}`}>
+                            <Icons.Send />
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById("root"));
+        root.render(<App />);
+    </script>
+</body>
+</html>
